@@ -133,3 +133,7 @@ release. It stops if the tag and the manifest do not match.
 
 `omarchy plugin add` and `omarchy plugin update` use the last commit on
 `master`, not the last release. Keep `master` ready to use.
+
+## License
+
+Slant uses the [MIT license](LICENSE).
