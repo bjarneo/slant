@@ -1,0 +1,56 @@
+name: Release
+
+# Push a tag such as v0.2.0 to make a release. The tag must match the version
+# in manifest.json.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  release:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Compare the tag with the manifest
+        run: |
+          version="v$(jq -r .version manifest.json)"
+          if [[ $version != "$TAG" ]]; then
+            echo "::error::The tag is $TAG, but manifest.json has $version."
+            exit 1
+          fi
+      # The file name has no version, so releases/latest/download always works.
+      - name: Make the archive
+        run: |
+          git archive --prefix=bjarneo.slant/ -o slant.tar.gz HEAD -- . ':!.github' ':!docs' ':!tests'
+          sha256sum slant.tar.gz > slant.tar.gz.sha256
+          tar -tzf slant.tar.gz
+      - name: Publish the release
+        run: |
+          cat > notes.md <<'NOTES'
+          Install Slant:
+
+          ```bash
+          omarchy plugin add https://github.com/bjarneo/slant.git --enable
+          ```
+
+          Update Slant:
+
+          ```bash
+          omarchy plugin update bjarneo.slant
+          omarchy restart shell
+          ```
+          NOTES
+          gh release create "$TAG" slant.tar.gz slant.tar.gz.sha256 --verify-tag --title "Slant $TAG" --notes-file notes.md --generate-notes

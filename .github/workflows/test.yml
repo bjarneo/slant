@@ -1,0 +1,27 @@
+name: Test
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Omarchy runs on Arch, so the tests use the same image tools.
+    container: archlinux:latest
+    steps:
+      - name: Install the tools
+        run: pacman -Syu --noconfirm --needed git imagemagick jq libvips nodejs python
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the manifest
+        run: |
+          jq -e '.schemaVersion == 1 and .id == "bjarneo.slant"' manifest.json
+          test -f "$(jq -r .entryPoints.overlay manifest.json)"
+      - run: node --test tests/
+      - run: python3 -m unittest discover tests

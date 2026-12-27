@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "bjarneo.slant",
+  "name": "Slant",
+  "version": "0.1.0",
+  "description": "A full-screen, skewed switcher for themes and backgrounds. The wallpapers move with parallax, and the overlay takes the colors of the theme you look at. It replaces the built-in theme and background pickers.",
+  "kinds": ["overlay"],
+  "keepLoaded": true,
+  "entryPoints": { "overlay": "Main.qml" },
+  "omarchy": { "clonedFrom": "omarchy.image-picker" }
+}
