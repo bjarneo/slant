@@ -96,6 +96,14 @@ class Index(unittest.TestCase):
         self.assertFalse(any(any(i["ready"].values()) for i in first["items"]))
         self.assertTrue(all(all(i["ready"].values()) for i in last["items"]))
         self.assertTrue(last["items"][0]["path"].startswith(state))
+        self.assertEqual(last["items"][0]["realPath"], os.path.realpath(last["items"][0]["path"]))
+        self.assertFalse(last["items"][0]["hasIntro"])
+
+        # A matching video under intros/ marks hasIntro so callers keep the intro flow.
+        self.write(os.path.join(state, "theme/backgrounds/intros/1-a.mp4"), "fake")
+        with_intro = self.backgrounds()[-1]["items"]
+        self.assertTrue(with_intro[0]["hasIntro"])
+        self.assertFalse(with_intro[1]["hasIntro"])
 
         # A new switch to the theme writes new files. The small copies stay.
         os.utime(last["items"][0]["path"], (1, 1))

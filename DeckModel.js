@@ -91,6 +91,50 @@ function imageBox(box, offset, height, aspect) {
   }
 }
 
+// Where a slice and its image sit while committing a background selection.
+// At commit = 0 this matches the resting deck; at commit = 1 the selected
+// slice covers the full screen with exact PreserveAspectCrop geometry while
+// neighbor slices slide off the edges.
+function commitGeometry(box, offset, dir, unitsWide, unitsHigh, aspect, commit) {
+  var baseStart = sliceLeft(box, offset)
+  var baseSpan = sliceSpan(box, offset)
+  var basePic = imageBox(box, offset, unitsHigh, aspect)
+  var baseLight = 1 - 0.42 * Math.min(1, Math.abs(offset))
+  if (!(commit > 0)) {
+    return { start: baseStart, span: baseSpan, picture: basePic, light: baseLight }
+  }
+  if (dir === 0) {
+    var fullStart = -box.slant - 4
+    var fullSpan = unitsWide + 2 * box.slant + 8
+    var fullH = Math.max(unitsHigh, unitsWide / aspect)
+    var fullW = fullH * aspect
+    var fullPic = {
+      x: (unitsWide - fullW) / 2,
+      y: (unitsHigh - fullH) / 2,
+      width: fullW,
+      height: fullH
+    }
+    return {
+      start: lerp(baseStart, fullStart, commit),
+      span: lerp(baseSpan, fullSpan, commit),
+      picture: {
+        x: lerp(basePic.x, fullPic.x, commit),
+        y: lerp(basePic.y, fullPic.y, commit),
+        width: lerp(basePic.width, fullPic.width, commit),
+        height: lerp(basePic.height, fullPic.height, commit)
+      },
+      light: lerp(baseLight, 1, commit)
+    }
+  }
+  var push = (dir < 0 ? -(box.heroX + box.slant + 140) : (unitsWide - box.stripsX + 140)) * commit
+  return {
+    start: baseStart + push,
+    span: baseSpan,
+    picture: { x: basePic.x + push, y: basePic.y, width: basePic.width, height: basePic.height },
+    light: baseLight
+  }
+}
+
 // An image that covers a box, as the scale and offset of its coordinates.
 function coverRect(width, height, aspect) {
   var scale = Math.max(width / aspect, height)
@@ -181,7 +225,7 @@ function indexOfName(themes, name) {
 if (typeof module !== "undefined") {
   module.exports = {
     mod: mod, labelFor: labelFor, layout: layout, sliceLeft: sliceLeft, sliceSpan: sliceSpan, parallax: parallax,
-    imageBox: imageBox, coverRect: coverRect, slotPlace: slotPlace, offsetAt: offsetAt, matches: matches, bestMatch: bestMatch,
+    imageBox: imageBox, commitGeometry: commitGeometry, coverRect: coverRect, slotPlace: slotPlace, offsetAt: offsetAt, matches: matches, bestMatch: bestMatch,
     parseIndex: parseIndex, fileLabel: fileLabel, parseBackgrounds: parseBackgrounds, keepShown: keepShown, indexOfName: indexOfName, GAP: GAP
   }
 }
