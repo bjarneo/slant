@@ -36,6 +36,7 @@ Item {
 
   property string pendingDelete: ""
   property string themeAfterDelete: ""
+  property var pendingTransition: null
 
   // --------------------------------------------- requests from omarchy-shell
 
@@ -114,10 +115,22 @@ Item {
     if (deckOpen) return
     deckOpen = true
     deckShown = true
+    flushPendingTransition()
     fadeOut.stop()
+    commitAnim.stop()
+    commitFadeOut.stop()
+    deck.commit = 0
     deck.reveal = 0
     revealTimeout.restart()
     revealWhenReady()
+  }
+
+  function flushPendingTransition() {
+    commitTransitionTimer.stop()
+    var next = pendingTransition
+    if (!next) return
+    pendingTransition = null
+    if (Commons.IpcRegistry) Commons.IpcRegistry.call("background", "transition", [next.hero, next.full])
   }
 
   function revealWhenReady() {
@@ -127,8 +140,9 @@ Item {
   }
 
   // Close the deck. A caller that waits for a file gets an empty answer,
-  // unless a choice went out before.
-  function closeDeck() {
+  // unless a choice went out before. When `committing` is true, expand the
+  // selected wallpaper slice to fullscreen before dissolving onto the desktop.
+  function closeDeck(committing) {
     openPending = ""
     if (doneFile) answer("", "", doneFile)
     selectionFile = ""
@@ -138,21 +152,70 @@ Item {
     deckOpen = false
     revealTimeout.stop()
     fadeIn.stop()
-    fadeOut.restart()
     warmTimer.restart()
+    if (committing) {
+      fadeOut.stop()
+      commitFadeOut.stop()
+      deck.reveal = 1
+      commitAnim.restart()
+    } else {
+      flushPendingTransition()
+      commitAnim.stop()
+      commitFadeOut.stop()
+      deck.commit = 0
+      fadeOut.restart()
+    }
   }
 
   function apply(item) {
     if (removal.running) return
     if (deck.kind === "backgrounds") {
-      Util.execArgv(["omarchy-theme-bg-set", item.path])
+      var targetPath = item.realPath || item.path
+      var hasHero = !!(item.ready && item.ready.hero && item.hero)
+      var hasBg = Commons.IpcRegistry && Commons.IpcRegistry.handlerFor("background") !== null
+      var busyRes = Commons.IpcRegistry ? Commons.IpcRegistry.call("shell", "themeIntroBusy", []) : { ran: false }
+      var curRes = Commons.IpcRegistry ? Commons.IpcRegistry.call("shell", "selectedBackground", []) : { ran: false }
+      var currentBg = curRes.ran ? String(curRes.output || "").trim() : ""
+      var canSmooth = !item.video && !item.hasIntro && hasHero && Style.duration(1) > 0
+        && hasBg && !Util.isVideoPath(currentBg)
+        && (!busyRes.ran || busyRes.output !== "pending")
+
+      if (canSmooth) {
+        var same = currentBg === targetPath
+        if (!same) {
+          Quickshell.execDetached(["ln", "-nsf", "--", targetPath, root.home + "/.local/state/omarchy/current/background"])
+          // Mirror Background.qml's non-clearing transition stack: probe/warm
+          // the fast hero first so oldFrame paints it ahead of the full-res
+          // original decode, without ever calling setInstant (which clears base).
+          Commons.IpcRegistry.call("background", "prepare", [item.hero])
+          pendingTransition = { hero: item.hero, full: targetPath }
+          commitTransitionTimer.restart()
+        } else {
+          commitTransitionTimer.stop()
+          pendingTransition = null
+        }
+        closeDeck(true)
+      } else {
+        commitTransitionTimer.stop()
+        pendingTransition = null
+        var switched = false
+        if (!item.hasIntro && Commons.IpcRegistry) {
+          var res = Commons.IpcRegistry.call("shell", "switchBackground", [targetPath, ""])
+          switched = res.ran && res.output === "ok"
+        }
+        if (!switched) {
+          Util.execArgv(["omarchy-theme-bg-set", targetPath])
+        }
+        closeDeck(false)
+      }
+      return
     } else if (doneFile) {
       answer(item.name + ".theme", selectionFile, doneFile)
       doneFile = ""
     } else {
       Util.execArgv(["omarchy-theme-set", item.name])
     }
-    closeDeck()
+    closeDeck(false)
   }
 
   // The caller reads the choice as a file name without its extension.
@@ -197,7 +260,51 @@ Item {
     to: 0
     duration: Style.duration(110)
     easing.type: Easing.OutCubic
-    onFinished: root.deckShown = root.deckOpen
+    onFinished: {
+      root.deckShown = root.deckOpen
+      if (!root.deckOpen) deck.commit = 0
+    }
+  }
+
+  // Once hero's header has been probed by prepare(), hand off to
+  // background.transition(hero, full) so oldFrame paints hero immediately
+  // while base stays intact (zero black flash) and incomingFrame upgrades to
+  // the full-resolution original behind it.
+  Timer {
+    id: commitTransitionTimer
+    interval: 50
+    repeat: false
+    onTriggered: root.flushPendingTransition()
+  }
+
+  // Expand the chosen background slice to fullscreen while Background.qml
+  // paints the cached hero copy into oldFrame without clearing base, then
+  // dissolve seamlessly onto the desktop.
+  NumberAnimation {
+    id: commitAnim
+    target: deck
+    property: "commit"
+    from: 0
+    to: 1
+    duration: Style.duration(2700)
+    easing.type: Easing.InOutCubic
+    onFinished: {
+      root.flushPendingTransition()
+      if (!root.deckOpen) commitFadeOut.restart()
+    }
+  }
+
+  NumberAnimation {
+    id: commitFadeOut
+    target: deck
+    property: "reveal"
+    to: 0
+    duration: Style.duration(450)
+    easing.type: Easing.OutCubic
+    onFinished: {
+      root.deckShown = root.deckOpen
+      if (!root.deckOpen) deck.commit = 0
+    }
   }
 
   // ------------------------------------------------------------------- data
@@ -372,10 +479,13 @@ Item {
 
   // ------------------------------------------------------------------ window
 
+  Region { id: emptyRegion }
+
   OverlayWindow {
     id: window
     shown: root.deckShown
     shownKeyboardFocus: root.deckOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    mask: root.deckOpen ? null : emptyRegion
     WlrLayershell.namespace: "omarchy-slant"
 
     Item {

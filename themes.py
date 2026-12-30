@@ -270,6 +270,15 @@ def source_of(path, name, stock):
     return path
 
 
+def has_intro(path):
+    if path.lower().endswith(VIDEOS):
+        return False
+    folder, name = os.path.split(path)
+    stem, _ = os.path.splitext(name)
+    intros = os.path.join(folder, "intros")
+    return any(os.path.isfile(os.path.join(intros, stem + ext)) for ext in VIDEOS)
+
+
 def current_backgrounds(stock):
     try:
         with open(os.path.join(CURRENT, "theme.name"), encoding="utf-8", errors="surrogateescape") as f:
@@ -285,9 +294,11 @@ def current_backgrounds(stock):
             if not name or file in entries or not file.lower().endswith(IMAGES + VIDEOS) or not os.path.isfile(path):
                 continue
             source = source_of(path, name, stock)
-            entries[file] = {"name": file, "path": path, "background": source, "shot": "", "preview": "",
-                             "video": file.lower().endswith(VIDEOS), **{k: copy_path(k, source) for k in ("hero", "strip")}}
-            if os.path.realpath(path) == active:
+            real = os.path.realpath(path)
+            entries[file] = {"name": file, "path": path, "realPath": real, "background": source, "shot": "", "preview": "",
+                             "video": file.lower().endswith(VIDEOS), "hasIntro": has_intro(real),
+                             **{k: copy_path(k, source) for k in ("hero", "strip")}}
+            if real == active:
                 current = file
     return {"theme": name, "current": current, "palette": palette([os.path.join(CURRENT, "theme")]),
             "items": list(entries.values())}

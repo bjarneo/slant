@@ -133,3 +133,26 @@ test("a broken index gives no themes", () => {
   assert.deepStrictEqual(M.parseIndex("{"), [])
   assert.deepStrictEqual(M.parseIndex('{"themes":{}}'), [])
 })
+
+test("commitGeometry expands the selected slice to fullscreen cover and pushes neighbors off-screen", () => {
+  for (const [w, h] of [[1920, 1080], [1620, 1080], [2580, 1080]]) {
+    const box = M.layout(w, h, true)
+    for (const aspect of [4 / 3, 16 / 10, 16 / 9, 21 / 9]) {
+      const rest = M.commitGeometry(box, 0, 0, w, h, aspect, 0)
+      assert.strictEqual(rest.start, M.sliceLeft(box, 0))
+      assert.strictEqual(rest.span, M.sliceSpan(box, 0))
+
+      const full = M.commitGeometry(box, 0, 0, w, h, aspect, 1)
+      assert.ok(full.start + box.slant < 0, "top-left covers x=0")
+      assert.ok(full.start + full.span - box.slant > w, "bottom-right covers x=w")
+      assert.ok(full.picture.x <= 1e-9 && full.picture.x + full.picture.width >= w - 1e-9)
+      assert.ok(full.picture.y <= 1e-9 && full.picture.y + full.picture.height >= h - 1e-9)
+      assert.strictEqual(full.light, 1)
+
+      const leftNeighbor = M.commitGeometry(box, -1, -1, w, h, aspect, 1)
+      const rightNeighbor = M.commitGeometry(box, 1, 1, w, h, aspect, 1)
+      assert.ok(leftNeighbor.start + leftNeighbor.span <= 0, "left neighbor pushed off-screen")
+      assert.ok(rightNeighbor.start >= w, "right neighbor pushed off-screen")
+    }
+  }
+})

@@ -136,9 +136,11 @@ Item {
   // ---------------------------------------------------------------- layout
 
   property real reveal: 1
+  property real commit: 0
   readonly property real unit: Math.max(0.1, Math.min(height / 1080, width / 1440))
+  readonly property real unitsWide: width / unit
   readonly property real unitsHigh: height / unit
-  readonly property var box: Model.layout(width / unit, unitsHigh, wide)
+  readonly property var box: Model.layout(unitsWide, unitsHigh, wide)
   readonly property int slots: box.slotsLeft + box.stripsRight + 3
   readonly property int whole: Math.floor(position)
   readonly property int base: whole - box.slotsLeft
@@ -201,7 +203,7 @@ Item {
   Rectangle {
     anchors.fill: parent
     color: deck.bg
-    opacity: deck.reveal
+    opacity: deck.commit < 1 ? deck.reveal : 0
   }
 
   Repeater {
@@ -318,11 +320,11 @@ Item {
     readonly property real pad: (deck.wide ? 34 : 44) * deck.unit
 
     x: deck.lineAt(deck.box.heroX + deck.box.slant, deck.unitsHigh - 56) + (1 - deck.reveal) * 90 * deck.unit
-    y: deck.height - 56 * deck.unit - height
+    y: deck.height - 56 * deck.unit - height + deck.commit * 28 * deck.unit
     width: tagText.x + tagText.width + pad - x - lean * height / 2
     height: (deck.wide ? 88 : 112) * deck.unit
     color: deck.searching ? deck.accent : deck.bg
-    opacity: deck.reveal
+    opacity: deck.reveal * Math.max(0, 1 - deck.commit * 2.2)
   }
 
   Item {
@@ -337,7 +339,7 @@ Item {
     y: tag.y
     width: nameWidth + tag.pad + tagCount.implicitWidth
     height: tag.height
-    opacity: deck.reveal
+    opacity: deck.reveal * Math.max(0, 1 - deck.commit * 2.2)
 
     TextMetrics { id: beforeName; font: tagName.font; text: deck.before ? deck.before.label : "" }
     TextMetrics { id: afterName; font: tagName.font; text: deck.after ? deck.after.label : "" }
